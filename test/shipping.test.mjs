@@ -8,10 +8,11 @@ import { fileURLToPath } from "node:url";
 import { decide, parseReview, selectReviewer } from "../lib/provider.mjs";
 
 const cli = fileURLToPath(new URL("../bin/verify.mjs", import.meta.url));
-const report = { verdict: "PASS", expected: "new", observed: "new", coverage: "fixture file", probes: [{ command: "cat value", output: "new" }] };
+const report = { verdict: "PASS", expected: "new", observed: "new", coverage: "fixture file", probes: [{ id: "probe-id" }] };
 
 test("model identity, family separation and runtime evidence", () => {
   assert.throws(() => selectReviewer("claude", "openai,anthropic"));
+  assert.throws(() => selectReviewer("claude", "Claude"));
   assert.equal(selectReviewer("gemini", "openai,anthropic"), "google");
   assert.throws(() => parseReview("claude", JSON.stringify({ result: JSON.stringify(report) })));
   const envelope = r => JSON.stringify({ stats: { models: { "gemini-fixture": {} } }, response: JSON.stringify(r) });
@@ -45,8 +46,14 @@ test("runs a real Git change with fixture providers and removes its detached wor
 const {readFileSync} = require("node:fs");
 const args=process.argv.slice(2), model=args[args.indexOf("--model")+1];
 if (!readFileSync(0,"utf8").includes("Opening value returns new")) process.exit(3);
+let id="made-up";
+if (!process.env.FIXTURE_SKIP_PROBE) {
+  const cmd="process.stdout.write(require('node:fs').readFileSync('value','utf8'))";
+  const output=require("node:child_process").execFileSync(process.execPath,[process.env.PSTACK_PROBE,process.execPath,"-e",cmd],{encoding:"utf8"});
+  id=output.split("PSTACK_PROBE_ID=")[1].trim();
+}
 const seen=readFileSync("value","utf8");
-const r=JSON.stringify({verdict:"PASS",expected:"new",observed:seen,coverage:"fixture",probes:[{command:"read value",output:seen}]});
+const r=JSON.stringify({verdict:"PASS",expected:"new",observed:seen,coverage:"fixture",probes:[{id}]});
 console.log(JSON.stringify(model.startsWith("claude-") ? {modelUsage:{[model]:{}},result:r} : {stats:{models:{[model]:{}}},response:r}));`;
     writeFileSync(join(bin, provider), program, { mode: 0o755 });
     const receipt = verify(scope, provider);
@@ -57,7 +64,14 @@ console.log(JSON.stringify(model.startsWith("claude-") ? {modelUsage:{[model]:{}
     assert.equal(receipt.check.base.status, 1);
     assert.equal(receipt.check.head.status, 0);
     assert.deepEqual(receipt.models, [provider + "-fixture"]);
+    assert.equal(receipt.probes[0].stdout, "new");
+    assert.equal(receipt.probes[0].id, receipt.report.probes[0].id);
   }
+  env.FIXTURE_SKIP_PROBE = "1";
+  const unverified = verify("pr", "claude");
+  assert.equal(unverified.code, 2);
+  assert.match(unverified.reason, /no matching execution/);
+  delete env.FIXTURE_SKIP_PROBE;
   writeFileSync(join(bin,"claude"), "#!/bin/sh\nexit 9\n");
   const pending = verify("pr","claude");
   assert.equal(pending.code, 2);
