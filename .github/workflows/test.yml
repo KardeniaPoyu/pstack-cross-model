@@ -43,11 +43,39 @@ jobs:
             "$HOME/.local/bin/pstack-eval" > "$RUNNER_TEMP/summary.json"
             node -e 'const assert=require("node:assert/strict"); const s=require(process.argv[1]); assert.equal(s.mode,"fixture"); assert.deepEqual(s.counts,{correct:4,falsePass:0,falseFail:0,pending:0}); for(const r of s.results) assert.deepEqual(r.models,[r.provider+"-fixture"]); console.log(s.counts);' "$RUNNER_TEMP/summary.json"
           done
+      - name: Activate the real user timer and read its immediate evaluation
+        timeout-minutes: 3
+        run: |
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          if ! systemctl --user show-environment >/dev/null 2>&1; then
+            sudo systemctl start "user@$(id -u).service"
+          fi
+          export PATH="$RUNNER_TEMP/fixture-providers:$PATH"
+          export PSTACK_CHECK_PLAYBOOKS="$GITHUB_WORKSPACE/upstream-pstack/plugins/pstack/skills/poteto-mode/scripts/check-playbooks.mjs"
+          config_dir="$HOME/.config/pstack-cross-model"
+          state_dir="$RUNNER_TEMP/pstack-timer-state"
+          mkdir -p "$config_dir"
+          printf '%s\n' PSTACK_PROVIDERS=claude,gemini PSTACK_EVAL_MODE=fixture "XDG_STATE_HOME=$state_dir" > "$config_dir/eval.env"
+          bash install-local.sh --daily
+          trap 'systemctl --user disable --now pstack-cross-model-eval.timer' EXIT
+          systemctl --user is-enabled pstack-cross-model-eval.timer
+          systemctl --user is-active pstack-cross-model-eval.timer
+          for i in {1..60}; do
+            if ! systemctl --user is-active --quiet pstack-cross-model-eval.service && ! systemctl --user is-failed --quiet pstack-cross-model-eval.service; then
+              if compgen -G "$state_dir/pstack-cross-model/evals/*/summary.json" >/dev/null; then break; fi
+            fi
+            sleep 1
+          done
+          journalctl --user -u pstack-cross-model-eval.service --no-pager -n 30
+          node -e 'const assert=require("node:assert/strict"); const s=require(process.argv[1]); assert.ok(s.finishedAt); assert.equal(s.mode,"fixture"); assert.deepEqual(s.counts,{correct:4,falsePass:0,falseFail:0,pending:0}); console.log("Timer run:",s.counts);' "$state_dir"/pstack-cross-model/evals/*/summary.json
       - name: Keep synthetic receipts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: fixture-evaluations
-          path: ${{ runner.temp }}/pstack-eval-state/pstack-cross-model/evals
+          path: |
+            ${{ runner.temp }}/pstack-eval-state/pstack-cross-model/evals
+            ${{ runner.temp }}/pstack-timer-state/pstack-cross-model/evals
           if-no-files-found: ignore
           retention-days: 14
