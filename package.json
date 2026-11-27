@@ -5,7 +5,8 @@
   "type": "module",
   "bin": {
     "pstack-verify": "./bin/verify.mjs",
-    "pstack-eval": "./bin/eval.mjs"
+    "pstack-eval": "./bin/eval.mjs",
+    "pstack-advise": "./bin/advise.mjs"
   },
   "engines": {
     "node": ">=20"

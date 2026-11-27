@@ -35,7 +35,7 @@ test("runs a real Git change with fixture providers and removes its detached wor
   const task = join(dir, "task.txt");
   writeFileSync(task, "Opening value returns new");
   const env = { ...process.env, PATH: bin + delimiter + process.env.PATH };
-  const check = [process.execPath, "-e", "const v=require('node:fs').readFileSync('value','utf8'); console.log(v); process.exitCode=Number(v!=='new')"];
+  const check = [process.execPath, "-e", "const v=require('node:fs').readFileSync('value','utf8'); console.log('HOST_CHECK_RESULT',v); process.exitCode=Number(v!=='new')"];
   function verify(scope, provider) {
     const args = [cli, scope, "HEAD~1", "HEAD", "openai", provider, provider + "-fixture", task, "--", ...check];
     const result = spawnSync(process.execPath, args, { cwd: repo, env, encoding: "utf8" });
@@ -45,7 +45,8 @@ test("runs a real Git change with fixture providers and removes its detached wor
     const program = `#!/usr/bin/env node
 const {readFileSync} = require("node:fs");
 const args=process.argv.slice(2), model=args[args.indexOf("--model")+1];
-if (!readFileSync(0,"utf8").includes("Opening value returns new")) process.exit(3);
+const prompt=readFileSync(0,"utf8");
+if (!prompt.includes("Opening value returns new") || prompt.includes("HOST_CHECK_RESULT") || prompt.includes('"evidence":')) process.exit(3);
 let id="made-up";
 if (!process.env.FIXTURE_SKIP_PROBE) {
   const cmd="process.stdout.write(require('node:fs').readFileSync('value','utf8'))";
@@ -65,6 +66,7 @@ console.log(JSON.stringify(model.startsWith("claude-") ? {modelUsage:{[model]:{}
     assert.equal(receipt.tree, git("rev-parse", "HEAD^{tree}"));
     assert.equal(receipt.check.base.status, 1);
     assert.equal(receipt.check.head.status, 0);
+    assert.match(receipt.check.head.output, /HOST_CHECK_RESULT new/);
     assert.deepEqual(receipt.models, [provider + "-fixture"]);
     assert.equal(receipt.probes[0].stdout, "new");
     assert.equal(receipt.probes[0].id, receipt.report.probes[0].id);

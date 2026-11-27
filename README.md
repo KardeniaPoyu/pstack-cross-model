@@ -10,7 +10,7 @@
 bash install-local.sh --daily
 ```
 
-安装器将两个命令链接到 `~/.local/bin`，并将 playbook 链接到 `~/.agents/playbooks`。请保留此检出。已有其他同名文件时会提示冲突。安装器会用本机 pstack-claude 的 playbook checker 校验，其他安装位置可用 `PSTACK_CHECK_PLAYBOOKS` 指定脚本。只装命令和 playbook 时省略 `--daily`。
+安装器将三个命令链接到 `~/.local/bin`，并将规划和交付 playbook 链接到 `~/.agents/playbooks`。请保留此检出。已有其他同名文件时会提示冲突。安装器会用本机 pstack-claude 的 playbook checker 校验，其他安装位置可用 `PSTACK_CHECK_PLAYBOOKS` 指定脚本。只装命令和 playbook 时省略 `--daily`。
 
 ### 本机持续评测
 
@@ -21,6 +21,17 @@ bash install-local.sh --daily
 默认调用 PATH 上可用的 Claude、Gemini，每个 CLI 每轮两次调用，最多四次，使用该 CLI 当前配置的模型。通过 `~/.config/pstack-cross-model/eval.env` 选择 `PSTACK_PROVIDERS=claude` 或设置 `PSTACK_CLAUDE_MODEL`、`PSTACK_GEMINI_MODEL`。使用自定义 XDG 配置时在对应配置目录下设置。手动调用可直接传同名环境变量。计费和用量归各 CLI 本机账号。安装器仅向用户服务保存 PATH。每次试跑在 `${XDG_STATE_HOME:-~/.local/state}/pstack-cross-model/evals/` 下记录 summary.json 及逐项命令回执。试跑不使用工作项目，不自动修改工作代码，也不上传本机回执。
 
 GitHub Actions 在每次推送以及每天 **06:17 UTC** 用模拟 CLI 跑两轮同样的题目，并保留 14 天回执。回执的 `mode` 标明 `fixture` 或 `live`。模拟模型故意对两个版本都报告 PASS，用来检查工具能否凭命令证据拦住错误版本。这两道题衡量折扣边界及回执判定，不能外推到全部项目。
+
+## 独立方案和交接
+
+卡兹克的实践中，Claude 负责协调，Gemini 提供独立方案和界面意见，Codex 承接接口已定的实现。本项目沿用当前 pstack 主控。在 Codex 会话可以继续由 Codex 拍板；小改动直接做。有架构取舍时，主控先记下自己的方案，另写一份只含用户原话、必要事实和成功标准的 brief，让顾问独立答题。[作者原文](https://x.com/Khazix0918/status/2124680457623425334)
+
+```sh
+pstack-advise plan gemini default /path/to/requirements.txt
+pstack-advise ux gemini default /path/to/interface-brief.txt
+```
+
+顾问命令只传入指定文件的正文，并以临时空目录作为工作目录。结果记录 CLI 报告的模型和建议；收到建议时返回 `RECEIVED`，不可用时返回 `PENDING` 并退出 2。主控对照代码或实验解决关键分歧，接口、文件归属和验收样例明确后再交给实现者。界面评审可以提供已有文案，重点核实建议的操作是否真的能在页面完成。日常评测仍然运行行为用例，方案顾问按需调用。
 
 ## 派工
 
@@ -33,7 +44,7 @@ pstack-verify pr origin/main HEAD openai claude MODEL_ID /path/to/task.txt -- np
 pstack-verify integration origin/main integration-head openai gemini MODEL_ID /path/to/journey.txt -- npm test > /tmp/journey-receipt.json
 ```
 
-程序分别在临时的 base 和 head 工作区执行复跑命令，再让独立模型在 head 上运行自己的探查。运行者需事先准备好依赖、服务和 CLI 工具权限，并使用其有权交给该模型处理的仓库。检查输出的末尾最多 12,000 个字符会连同任务交给模型，选用适合共享的断言输出。两份工作区在运行后移除。
+程序分别在临时的 base 和 head 工作区执行复跑命令，再让独立模型在 head 上运行自己的探查。运行者需事先准备好依赖、服务和 CLI 工具权限，并使用其有权交给该模型处理的仓库。每次主控检查最多保存末尾 12,000 个字符。验收者收到任务和提交标识，主控的检查结果保留在回执里，供独立探查结束后核对。两份工作区在运行后移除。
 
 标准输出是一份 JSON 回执，包含 base、head、tree、检查参数、退出码、观察结果、CLI 上报的模型名、验收者引用的执行编号及覆盖缺口。验收者用内置命令采集器实际运行探查。采集器记录参数、工作目录、退出码和输出，主控将报告中的编号与本次 head 工作区的执行记录逐一核对。模型自报通过但没有对应记录时，结果为 PENDING。每个探查默认预期退出 0；有意验证拒绝路径时可以在报告中声明对应的非零 expectedStatus。实际退出码与预期不一致时，工具会把 PASS 改判为 FAIL，并记下两者。该回执用于可复查的工程协作，采集器与模型在同一操作系统账号下运行。PASS 退出 0，行为失败退出 1，无法验证退出 2。CLI 错误、缺少模型身份、缺少探查证据、工作区被修改均不能得到 PASS。模型身份取自 Claude 的 `modelUsage` 或 Gemini 的 `stats.models`；不提供这些字段的 CLI 版本会返回 PENDING。实现者家族由派工者声明。该工具不执行合并。
 

@@ -29,6 +29,9 @@ jobs:
           bash install-local.sh
           bash install-local.sh
           "$HOME/.local/bin/pstack-verify" --help
+          "$HOME/.local/bin/pstack-advise" --help
+          test "$HOME/.agents/playbooks/cross-model-planning.md" -ef .agents/playbooks/cross-model-planning.md
+          test "$HOME/.agents/playbooks/cross-model-shipping.md" -ef .agents/playbooks/cross-model-shipping.md
           systemd-analyze calendar daily
       - name: Evaluate both CLI adapters twice on a fixed PR and a broken integration
         run: |

@@ -12,8 +12,12 @@ bin="$HOME/.local/bin"
 playbooks="$HOME/.agents/playbooks"
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 units="$config/systemd/user"
-sources=("$root/bin/verify.mjs" "$root/bin/eval.mjs" "$root/.agents/playbooks/cross-model-shipping.md")
-targets=("$bin/pstack-verify" "$bin/pstack-eval" "$playbooks/cross-model-shipping.md")
+sources=("$root/bin/verify.mjs" "$root/bin/eval.mjs" "$root/bin/advise.mjs")
+targets=("$bin/pstack-verify" "$bin/pstack-eval" "$bin/pstack-advise")
+for name in cross-model-planning cross-model-shipping; do
+  sources+=("$root/.agents/playbooks/$name.md")
+  targets+=("$playbooks/$name.md")
+done
 if [[ -n "$daily" ]]; then
   command -v systemctl >/dev/null
   systemctl --user show-environment >/dev/null
@@ -37,6 +41,7 @@ for i in "${!targets[@]}"; do
 done
 "$bin/pstack-verify" --help >/dev/null
 "$bin/pstack-eval" --help >/dev/null
+"$bin/pstack-advise" --help >/dev/null
 
 checker=${PSTACK_CHECK_PLAYBOOKS:-}
 if [[ -z "$checker" ]]; then
@@ -47,7 +52,7 @@ fi
 if [[ -n "$checker" ]]; then node "$checker" "$HOME"; else
   echo "Installed playbook; pstack checker unavailable. Set PSTACK_CHECK_PLAYBOOKS to validate the installed plugin."
 fi
-echo "Installed $bin/pstack-verify and $bin/pstack-eval from $root"
+echo "Installed pstack-verify, pstack-eval and pstack-advise in $bin from $root"
 if [[ -n "$daily" ]]; then
   mkdir -p -- "$config/pstack-cross-model"
   envfile=$(mktemp "$config/pstack-cross-model/paths.env.XXXXXX")
