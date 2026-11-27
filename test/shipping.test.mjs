@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { decide, parseReview, selectReviewer } from "../lib/provider.mjs";
+
+const cli = fileURLToPath(new URL("../bin/verify.mjs", import.meta.url));
+const report = { verdict: "PASS", expected: "new", observed: "new", coverage: "fixture file", probes: [{ command: "cat value", output: "new" }] };
+
+test("model identity, family separation and runtime evidence", () => {
+  assert.throws(() => selectReviewer("claude", "openai,anthropic"));
+  assert.equal(selectReviewer("gemini", "openai,anthropic"), "google");
+  assert.throws(() => parseReview("claude", JSON.stringify({ result: JSON.stringify(report) })));
+  const envelope = r => JSON.stringify({ stats: { models: { "gemini-fixture": {} } }, response: JSON.stringify(r) });
+  assert.equal(parseReview("gemini", envelope(report)).models[0], "gemini-fixture");
+  assert.throws(() => parseReview("gemini", envelope({ ...report, probes: [] })));
+  assert.equal(decide(report, 1, 1, true), "FAIL");
+  assert.equal(decide(report, 1, 0, false), "PENDING");
+});
+
+test("runs a real Git change with fixture providers and removes its detached worktrees", t => {
+  const dir = mkdtempSync(join(tmpdir(), "cross-model-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const repo = join(dir, "repo"), bin = join(dir, "bin");
+  mkdirSync(repo); mkdirSync(bin);
+  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("init", "-q");
+  git("config", "user.email", "fixture@example.invalid"); git("config", "user.name", "Fixture");
+  writeFileSync(join(repo, "value"), "old"); git("add", "value"); git("commit", "-qm", "base");
+  writeFileSync(join(repo, "value"), "new"); git("commit", "-qam", "head");
+  const task = join(dir, "task.txt");
+  writeFileSync(task, "Opening value returns new");
+  const env = { ...process.env, PATH: bin + delimiter + process.env.PATH };
+  const check = [process.execPath, "-e", "const v=require('node:fs').readFileSync('value','utf8'); console.log(v); process.exitCode=Number(v!=='new')"];
+  function verify(scope, provider) {
+    const args = [cli, scope, "HEAD~1", "HEAD", "openai", provider, provider + "-fixture", task, "--", ...check];
+    const result = spawnSync(process.execPath, args, { cwd: repo, env, encoding: "utf8" });
+    return { code: result.status, ...JSON.parse(result.stdout) };
+  }
+  for (const [provider, scope] of [["claude", "pr"], ["gemini", "integration"]]) {
+    const program = `#!/usr/bin/env node
+const {readFileSync} = require("node:fs");
+const args=process.argv.slice(2), model=args[args.indexOf("--model")+1];
+if (!readFileSync(0,"utf8").includes("Opening value returns new")) process.exit(3);
+const seen=readFileSync("value","utf8");
+const r=JSON.stringify({verdict:"PASS",expected:"new",observed:seen,coverage:"fixture",probes:[{command:"read value",output:seen}]});
+console.log(JSON.stringify(model.startsWith("claude-") ? {modelUsage:{[model]:{}},result:r} : {stats:{models:{[model]:{}}},response:r}));`;
+    writeFileSync(join(bin, provider), program, { mode: 0o755 });
+    const receipt = verify(scope, provider);
+    assert.equal(receipt.code, 0, JSON.stringify(receipt));
+    assert.equal(receipt.verdict, "PASS");
+    assert.equal(receipt.head, git("rev-parse", "HEAD"));
+    assert.equal(receipt.tree, git("rev-parse", "HEAD^{tree}"));
+    assert.equal(receipt.check.base.status, 1);
+    assert.equal(receipt.check.head.status, 0);
+    assert.deepEqual(receipt.models, [provider + "-fixture"]);
+  }
+  writeFileSync(join(bin,"claude"), "#!/bin/sh\nexit 9\n");
+  const pending = verify("pr","claude");
+  assert.equal(pending.code, 2);
+  assert.equal(pending.verdict, "PENDING");
+  assert.equal(git("worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).length, 1);
+});

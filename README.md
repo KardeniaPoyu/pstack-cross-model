@@ -26,3 +26,11 @@ pstack-verify integration origin/main integration-head openai gemini MODEL_ID /p
 运行 `npm test`。测试构造有两个提交的临时 Git 仓库，并通过 PATH 注入两个模拟 CLI，覆盖单 PR、集成提交、模型不可用和工作区清理。真实账号验收应在安装完成后针对一个已知改动单独运行。
 
 [pstack shipping](https://github.com/michael-denyer/pstack-claude/blob/v0.9.139/plugins/pstack/skills/poteto-mode/playbooks/shipping.md) · [Claude CLI](https://code.claude.com/docs/en/cli-reference) · [Gemini CLI](https://geminicli.com/docs/cli/headless/)
+
+## 相关项目
+
+- [PAL MCP Server 的 clink](https://github.com/BeehiveInnovations/pal-mcp-server/blob/main/docs/tools/clink.md) 支持在当前会话里派发给外部 CLI；扩充模型入口时可以复用。
+- [PR Cockpit](https://github.com/taovc/pr-cockpit) 提供本地 PR 工作台、独立工作区和人工确认的评审发布。
+- [multi-model-peer-review](https://github.com/craigstoller/multi-model-peer-review) 面向需求、规格和设计稿，用多家模型并行审阅并合并意见。
+
+本项目将行为验收嵌入 pstack shipping，支持按 PR 提交和跨 PR 集成提交分别保存回执。
