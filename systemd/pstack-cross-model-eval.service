@@ -1,0 +1,10 @@
+[Unit]
+Description=Evaluate pstack cross-model shipping on synthetic Git changes
+
+[Service]
+Type=oneshot
+EnvironmentFile=%E/pstack-cross-model/paths.env
+EnvironmentFile=-%E/pstack-cross-model/eval.env
+ExecStart=%h/.local/bin/pstack-eval
+TimeoutStartSec=70min
+UMask=0077

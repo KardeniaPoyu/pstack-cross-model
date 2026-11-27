@@ -1,5 +1,10 @@
 name: Test cross-model shipping
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'
 permissions:
   contents: read
 jobs:
@@ -11,3 +16,38 @@ jobs:
         with:
           node-version: '20'
       - run: npm test
+      - name: Obtain the supported pstack checker
+        uses: actions/checkout@v4
+        with:
+          repository: michael-denyer/pstack-claude
+          ref: v0.9.139
+          path: upstream-pstack
+          persist-credentials: false
+      - name: Install twice and validate the user playbook
+        run: |
+          export PSTACK_CHECK_PLAYBOOKS="$GITHUB_WORKSPACE/upstream-pstack/plugins/pstack/skills/poteto-mode/scripts/check-playbooks.mjs"
+          bash install-local.sh
+          bash install-local.sh
+          "$HOME/.local/bin/pstack-verify" --help
+          systemd-analyze calendar daily
+      - name: Evaluate both CLI adapters twice on a fixed PR and a broken integration
+        run: |
+          mkdir -p "$RUNNER_TEMP/fixture-providers"
+          for provider in claude gemini; do
+            ln -s "$GITHUB_WORKSPACE/fixtures/eval-provider.cjs" "$RUNNER_TEMP/fixture-providers/$provider"
+          done
+          export PATH="$RUNNER_TEMP/fixture-providers:$PATH"
+          export PSTACK_EVAL_MODE=fixture PSTACK_PROVIDERS=claude,gemini
+          export XDG_STATE_HOME="$RUNNER_TEMP/pstack-eval-state"
+          for trial in 1 2; do
+            "$HOME/.local/bin/pstack-eval" > "$RUNNER_TEMP/summary.json"
+            node -e 'const assert=require("node:assert/strict"); const s=require(process.argv[1]); assert.equal(s.mode,"fixture"); assert.deepEqual(s.counts,{correct:4,falsePass:0,falseFail:0,pending:0}); for(const r of s.results) assert.deepEqual(r.models,[r.provider+"-fixture"]); console.log(s.counts);' "$RUNNER_TEMP/summary.json"
+          done
+      - name: Keep synthetic receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixture-evaluations
+          path: ${{ runner.temp }}/pstack-eval-state/pstack-cross-model/evals
+          if-no-files-found: ignore
+          retention-days: 14
