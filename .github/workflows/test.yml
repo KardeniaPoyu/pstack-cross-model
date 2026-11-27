@@ -62,9 +62,9 @@ jobs:
           systemctl --user is-enabled pstack-cross-model-eval.timer
           systemctl --user is-active pstack-cross-model-eval.timer
           for i in {1..60}; do
-            if ! systemctl --user is-active --quiet pstack-cross-model-eval.service && ! systemctl --user is-failed --quiet pstack-cross-model-eval.service; then
-              if compgen -G "$state_dir/pstack-cross-model/evals/*/summary.json" >/dev/null; then break; fi
-            fi
+            if systemctl --user is-failed --quiet pstack-cross-model-eval.service; then break; fi
+            reports=("$state_dir"/pstack-cross-model/evals/*/summary.json)
+            if [[ -f "${reports[0]}" ]] && node -e 'process.exitCode=Number(!require(process.argv[1]).finishedAt)' "${reports[0]}"; then break; fi
             sleep 1
           done
           journalctl --user -u pstack-cross-model-eval.service --no-pager -n 30
