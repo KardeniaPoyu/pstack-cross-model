@@ -49,11 +49,13 @@ if (!readFileSync(0,"utf8").includes("Opening value returns new")) process.exit(
 let id="made-up";
 if (!process.env.FIXTURE_SKIP_PROBE) {
   const cmd="process.stdout.write(require('node:fs').readFileSync('value','utf8'))";
-  const output=require("node:child_process").execFileSync(process.execPath,[process.env.PSTACK_PROBE,process.execPath,"-e",cmd],{encoding:"utf8"});
+  const script=cmd+"; process.exitCode="+Number(process.env.FIXTURE_PROBE_EXIT || 0);
+  const child=require("node:child_process").spawnSync(process.execPath,[process.env.PSTACK_PROBE,process.execPath,"-e",script],{encoding:"utf8"});
+  const output=child.stdout;
   id=output.split("PSTACK_PROBE_ID=")[1].trim();
 }
 const seen=readFileSync("value","utf8");
-const r=JSON.stringify({verdict:"PASS",expected:"new",observed:seen,coverage:"fixture",probes:[{id}]});
+const r=JSON.stringify({verdict:"PASS",expected:"new",observed:seen,coverage:"fixture",probes:[{id,expectedStatus:process.env.FIXTURE_EXPECTED_EXIT === undefined ? undefined : Number(process.env.FIXTURE_EXPECTED_EXIT)}]});
 console.log(JSON.stringify(model.startsWith("claude-") ? {modelUsage:{[model]:{}},result:r} : {stats:{models:{[model]:{}}},response:r}));`;
     writeFileSync(join(bin, provider), program, { mode: 0o755 });
     const receipt = verify(scope, provider);
@@ -67,6 +69,17 @@ console.log(JSON.stringify(model.startsWith("claude-") ? {modelUsage:{[model]:{}
     assert.equal(receipt.probes[0].stdout, "new");
     assert.equal(receipt.probes[0].id, receipt.report.probes[0].id);
   }
+  env.FIXTURE_PROBE_EXIT = "7";
+  const falsePass = verify("pr", "claude");
+  assert.equal(falsePass.verdict, "FAIL", "a reviewer claimed PASS while its probe unexpectedly exited 7");
+  assert.equal(falsePass.code, 1);
+  assert.equal(falsePass.probes[0].status, 7);
+  env.FIXTURE_EXPECTED_EXIT = "7";
+  assert.equal(verify("pr", "claude").verdict, "PASS", "a checked rejection can be the expected behavior");
+  env.FIXTURE_EXPECTED_EXIT = "-1";
+  assert.equal(verify("pr", "claude").verdict, "PENDING", "invalid exit status cannot support a verdict");
+  delete env.FIXTURE_PROBE_EXIT;
+  delete env.FIXTURE_EXPECTED_EXIT;
   env.FIXTURE_SKIP_PROBE = "1";
   const unverified = verify("pr", "claude");
   assert.equal(unverified.code, 2);
