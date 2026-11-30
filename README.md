@@ -52,7 +52,7 @@ pstack-verify integration origin/main integration-head openai gemini MODEL_ID /p
 
 pstack 不跨模型派发，也不查看 Pebrel 或 tmux。协调者如果在别的会话里派了工，可以用 `pstack-record` 把这件事追加到本机状态目录。看板只读已经写入的派发事件、结果事件、操作者另行保存的验收或顾问回执，以及 `pstack-eval` 写在 `evals/` 下的回执。没有写入的格子标为「未取得」。这个词表示记录里没有这一项，不表示工作未发生，也不表示会话正在等待。
 
-`pstack-verify` 和 `pstack-advise` 的标准输出不变。要留下回执时，把 JSON 交给 `pstack-record receipt`。无法识别的 JSON、与 verify 回执 `head` 不一致的 `--commit`，以及正文里像令牌、私钥、TUIC 地址或 `password=` / `token=` 赋值的内容会被拒绝，并且不会写入。缺字段时直接拒绝，不从文件 mtime、窗格标题或代理最后一条消息补齐。时间缺省为执行这条命令时的 UTC，写成带 `Z` 的 ISO-8601；过去的时间要用 `--at` 显式传入同样格式。
+`pstack-verify` 和 `pstack-advise` 的标准输出不变。要留下回执时，把 JSON 交给 `pstack-record receipt`。无法识别的 JSON、与 verify 回执 `head` 不一致的 `--commit`，以及正文里像令牌、私钥、TUIC 地址或 `password=` / `token=` 赋值的内容会被拒绝，并且不会写入。只带 `version`、`scope`、`verdict` 和完整 `head`、没有探针捕获和检查结果的 PASS 或 FAIL 也拒绝写入。这种文件若已经在目录里，看板标为未取得，不标已核实。顾问回执要有 `pstack-advise` 实际写出的模型身份；收到建议时还要有建议正文。缺字段时直接拒绝，不从文件 mtime、窗格标题或代理最后一条消息补齐。时间缺省为执行这条命令时的 UTC，写成带 `Z` 的 ISO-8601；过去的时间要用 `--at` 显式传入同样格式。
 
 状态目录是 `${XDG_STATE_HOME:-~/.local/state}/pstack-cross-model/`。事件追加到 `dispatch/events.jsonl`，一行一个 JSON 对象。保存的回执在 `dispatch/receipts/`。评测目录仍由 `pstack-eval` 写入。看板只读其中的 `summary.json` 和它点名的分项文件，目录名不当作时间。
 

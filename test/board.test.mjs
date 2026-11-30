@@ -10,6 +10,61 @@ import { canonicalTime, MAX_EVENT_LOG, MAX_RECEIPT_BYTES } from "../lib/dispatch
 const recordCli = fileURLToPath(new URL("../bin/record.mjs", import.meta.url));
 const boardCli = fileURLToPath(new URL("../bin/board.mjs", import.meta.url));
 const commit = "0123456789abcdef0123456789abcdef01234567";
+const otherCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const tree = "fedcba9876543210fedcba9876543210fedcba98";
+
+function verifyReceipt(verdict, head = commit, extra = {}) {
+  const passing = verdict === "PASS";
+  return {
+    version: 1,
+    scope: "pr",
+    authors: "openai",
+    provider: "claude",
+    requestedModel: "claude-fixture",
+    family: "anthropic",
+    verdict,
+    task: "Drive node quote.mjs",
+    base: tree,
+    head,
+    tree,
+    check: {
+      argv: ["node", "quote.mjs"],
+      base: { status: 1, output: "100" },
+      head: { status: passing ? 0 : 1, output: passing ? "270" : "300" },
+    },
+    models: ["claude-fixture"],
+    report: {
+      verdict,
+      expected: "270",
+      observed: extra.observed ?? "seen",
+      coverage: "one and three",
+      probes: [{ id: "probe-1" }],
+    },
+    probes: [{ id: "probe-1", argv: ["node", "quote.mjs"], status: passing ? 0 : 1, stdout: "out", stderr: "" }],
+    finishedAt: "2026-01-15T04:05:59.000Z",
+    ...extra,
+  };
+}
+
+function pendingReceipt(extra = {}) {
+  return {
+    version: 1,
+    scope: "pr",
+    authors: "openai",
+    provider: "claude",
+    requestedModel: "claude-fixture",
+    family: "anthropic",
+    verdict: "PENDING",
+    task: "Drive node quote.mjs",
+    base: tree,
+    head: commit,
+    tree,
+    check: { argv: ["node", "quote.mjs"], base: { status: 1, output: "" }, head: { status: 0, output: "" } },
+    reason: "claude exited 1",
+    finishedAt: "2026-01-15T04:05:59.000Z",
+    ...extra,
+  };
+}
 
 function run(cli, args, options = {}) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", ...options });
@@ -86,7 +141,7 @@ test("secret material is refused and never written or echoed", t => {
 test("verify and advise receipts are stored only by explicit opt-in", t => {
   const root = state();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const verify = { version: 1, scope: "pr", verdict: "FAIL", head: commit, provider: "claude", finishedAt: "2026-01-15T04:05:59.000Z", observed: "UNIQUE_VERIFY_OBSERVED" };
+  const verify = verifyReceipt("FAIL", commit, { observed: "UNIQUE_VERIFY_OBSERVED" });
   const bad = run(recordCli, ["receipt", "--state", root, "--file", "-"], { input: JSON.stringify({ mode: "fixture", counts: {}, results: [] }) });
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /unrecognized receipt/);
@@ -105,10 +160,10 @@ test("verify and advise receipts are stored only by explicit opt-in", t => {
   assert.equal(saved.join.task, "pricing");
   assert.equal(saved.body.observed, "UNIQUE_VERIFY_OBSERVED");
 
-  const advise = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "kept-advice"], { input: JSON.stringify({ kind: "plan", provider: "gemini", status: "RECEIVED", advice: "Independent proposal" }) });
+  const advise = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "kept-advice"], { input: JSON.stringify({ kind: "plan", provider: "gemini", requestedModel: "default", status: "RECEIVED", models: ["gemini-fixture"], advice: "Independent proposal" }) });
   assert.equal(advise.status, 0, advise.stderr);
   assert.equal(JSON.parse(advise.stdout).kind, "advise");
-  const duplicate = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "kept-verify"], { input: JSON.stringify({ ...verify, verdict: "PASS" }) });
+  const duplicate = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "kept-verify"], { input: JSON.stringify(verify) });
   assert.equal(duplicate.status, 2);
   assert.match(duplicate.stderr, /already exists/);
   assert.equal(JSON.parse(readFileSync(join(root, "dispatch", "receipts", "kept-verify.json"), "utf8")).body.verdict, "FAIL");
@@ -173,7 +228,7 @@ test("the example board keeps claims, receipts and gaps apart", () => {
 test("a written store renders bound receipts and refuses to overwrite itself", t => {
   const root = state();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const verify = { version: 1, scope: "pr", verdict: "FAIL", head: commit, provider: "claude", finishedAt: "2026-01-15T04:05:59.000Z" };
+  const verify = verifyReceipt("FAIL");
   assert.equal(run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "kept-verify", "--task", "pricing"], { input: JSON.stringify(verify) }).status, 0);
   assert.equal(run(recordCli, ["dispatch", "--state", root, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--commit", commit, "--at", "2026-01-15T03:04:05.000Z"]).status, 0);
   assert.equal(run(recordCli, ["result", "--state", root, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--commit", commit, "--claim", "PASS", "--note", "operator note <tag>", "--at", "2026-01-15T04:05:06.000Z"]).status, 0);
@@ -247,7 +302,7 @@ test("a receipt whose stored form exceeds the read limit is refused", t => {
   let high = MAX_RECEIPT_BYTES;
   while (low <= high) {
     const n = Math.floor((low + high) / 2);
-    const body = { version: 1, scope: "pr", verdict: "FAIL", head: commit, provider: "claude", observed: "x".repeat(n) };
+    const body = verifyReceipt("FAIL", commit, { observed: "x".repeat(n) });
     const compact = Buffer.byteLength(JSON.stringify(body));
     const stored = Buffer.byteLength(JSON.stringify({
       version: 1, id: "sized-receipt", kind: "verify", storedAt: "2026-01-15T00:00:00.000Z", join: { commit }, body,
@@ -273,7 +328,7 @@ test("a contradicted receipt is not bound, and html output will not follow a sym
   writeFileSync(join(root, "dispatch", "receipts", "contradicted.json"), JSON.stringify({
     version: 1, id: "contradicted", kind: "verify", storedAt: "2026-01-15T04:06:00.000Z",
     join: { commit: headA },
-    body: { version: 1, scope: "pr", verdict: "PASS", head: headB, provider: "claude" },
+    body: verifyReceipt("PASS", headB),
   }));
   const log = join(root, "dispatch", "events.jsonl");
   writeFileSync(log, JSON.stringify({
@@ -321,7 +376,8 @@ test("retries, short hashes, symlinked state, and an oversized log stay fail-clo
   assert.equal(shortHead.status, 2);
   assert.match(shortHead.stderr, /full commit id/);
   const pending = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "pending-only"], { input: JSON.stringify({ version: 1, scope: "pr", verdict: "PENDING", provider: "claude" }) });
-  assert.equal(pending.status, 0, pending.stderr);
+  assert.equal(pending.status, 2);
+  assert.match(pending.stderr, /incomplete receipt/);
   const barePass = run(recordCli, ["receipt", "--state", root, "--file", "-"], { input: JSON.stringify({ version: 1, scope: "pr", verdict: "PASS" }) });
   assert.equal(barePass.status, 2);
 
@@ -366,6 +422,41 @@ test("retries, short hashes, symlinked state, and an oversized log stay fail-clo
     assert.match(denied.stderr, /cannot read state/);
     assert.doesNotMatch(denied.stdout, /没有可显示的已写入记录/);
   }
+});
+
+test("a PASS without probe evidence is not stored or shown as verified", t => {
+  const root = state();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bare = { version: 1, scope: "pr", verdict: "PASS", head: commit };
+  const refused = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "bare-pass"], { input: JSON.stringify(bare) });
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /incomplete receipt/);
+  assert.equal(existsSync(join(root, "dispatch", "receipts", "bare-pass.json")), false);
+  mkdirSync(join(root, "dispatch", "receipts"), { recursive: true });
+  writeFileSync(join(root, "dispatch", "receipts", "bare-pass.json"), JSON.stringify({
+    version: 1, id: "bare-pass", kind: "verify", storedAt: "2026-01-15T04:06:00.000Z", join: { commit }, body: bare,
+  }));
+  writeFileSync(join(root, "dispatch", "events.jsonl"), JSON.stringify({
+    version: 1, type: "result", at: "2026-01-15T04:05:06.000Z", host: "lab", pane: "sess:0.1",
+    coordinator: "coord", target: "reviewer", join: { commit, receipt: "bare-pass" }, claim: "PASS",
+  }) + "\n");
+  const hidden = run(boardCli, ["--state", root]);
+  assert.equal(hidden.status, 0, hidden.stderr);
+  assert.doesNotMatch(hidden.stdout, /已核实 PASS/);
+  assert.match(hidden.stdout, /回执无法读取|未取得/);
+
+  const realPass = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "real-pass", "--task", "pricing"], { input: JSON.stringify(verifyReceipt("PASS")) });
+  assert.equal(realPass.status, 0, realPass.stderr);
+  const realPending = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "real-pending"], { input: JSON.stringify(pendingReceipt()) });
+  assert.equal(realPending.status, 0, realPending.stderr);
+  const thinAdvice = run(recordCli, ["receipt", "--state", root, "--file", "-"], { input: JSON.stringify({ kind: "plan", provider: "gemini", status: "RECEIVED", advice: "only some fields" }) });
+  assert.equal(thinAdvice.status, 2);
+  assert.match(thinAdvice.stderr, /incomplete receipt/);
+  assert.equal(run(recordCli, ["result", "--state", root, "--host", "lab", "--pane", "sess:0.2", "--coordinator", "coord", "--target", "reviewer", "--receipt", "real-pass", "--at", "2026-01-15T04:07:00.000Z"]).status, 0);
+  assert.equal(run(recordCli, ["result", "--state", root, "--host", "lab", "--pane", "sess:0.3", "--coordinator", "coord", "--target", "reviewer", "--receipt", "real-pending", "--at", "2026-01-15T04:08:00.000Z"]).status, 0);
+  const shown = run(boardCli, ["--state", root]);
+  assert.match(shown.stdout, /已核实 PASS verify:real-pass/);
+  assert.match(shown.stdout, /已核实 PENDING verify:real-pending/);
 });
 
 test("existing verifier commands stay free of the dispatch store", () => {
