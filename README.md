@@ -67,7 +67,7 @@ pstack-board --example
 pstack-board --empty
 ```
 
-`--claim` 只表示当时的声称，看板把它标为「助手自称」。和已保存回执对得上的结论标为「已核实」，并带上回执里的原文。绑定只有两种：事件的 `receipt` 等于回执 id，或事件的 `commit` 与 verify 回执的 `head` 全长相同。事件和回执若都写了 `task` 或都写了 `commit`，而两边不一致，则不绑定。不按正文相似度或时间接近程度配对。短哈希会被拒绝。
+`--claim` 只表示当时的声称，看板把它标为「助手自称」。和已保存回执对得上的结论标为「已核实」，并带上回执里的原文。绑定只有两种：事件的 `receipt` 等于回执 id，或事件的 `commit` 与 verify 回执的 `head` 全长相同。事件和回执若都写了 `task` 或都写了 `commit`，而两边不一致，则不绑定。不按正文相似度或时间接近程度配对。短哈希会被拒绝。verify 回执如果写了 `head`，必须是完整提交号；`PASS` 和 `FAIL` 不能缺少 `head`。同一条事件可以用 `--id` 重试：相同 id 且内容一致时不会再追加，内容不同则拒绝。HTML 文件默认只有当前用户可读。状态目录本身如果是指向目录的符号链接，读写都会落到它的真实目录；目录里面的符号链接则拒绝跟随。
 
 一条事件包含 `version`（固定为 1）、`type`（`dispatch` 或 `result`）、`at`、`host`、`pane`、`coordinator`、`target`，以及 `join` 中的 `task`、`commit`、`receipt` 至少一项。`result` 可以另带 `claim`，取值为 `PASS`、`FAIL`、`PENDING` 或 `RECEIVED`。`note` 是可选短注。`pane` 只是操作者写下的标识，不是窗格是否还开着。
 

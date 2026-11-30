@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync, utimesSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { canonicalTime, MAX_RECEIPT_BYTES } from "../lib/dispatch.mjs";
+import { canonicalTime, MAX_EVENT_LOG, MAX_RECEIPT_BYTES } from "../lib/dispatch.mjs";
 
 const recordCli = fileURLToPath(new URL("../bin/record.mjs", import.meta.url));
 const boardCli = fileURLToPath(new URL("../bin/board.mjs", import.meta.url));
@@ -188,6 +188,7 @@ test("a written store renders bound receipts and refuses to overwrite itself", t
   assert.match(shown.stdout, /已核实 FAIL verify:kept-verify/);
   assert.doesNotMatch(shown.stdout, /已核实 PASS/);
   const page = readFileSync(html, "utf8");
+  assert.equal(statSync(html).mode & 0o777, 0o600);
   assert.match(page, /助手自称 PASS/);
   assert.match(page, /已核实 FAIL/);
   assert.match(page, /&lt;tag&gt;/);
@@ -298,6 +299,73 @@ test("a contradicted receipt is not bound, and html output will not follow a sym
   assert.match(viaDir.stderr, /symlink/);
   assert.equal(existsSync(join(root, "dispatch", "board.html")), false);
   assert.deepEqual(readFileSync(log), before);
+});
+
+test("retries, short hashes, symlinked state, and an oversized log stay fail-closed", t => {
+  const root = state();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const args = ["dispatch", "--state", root, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--task", "pricing", "--id", "retry-one", "--at", "2026-01-15T03:04:05.000Z"];
+  assert.equal(run(recordCli, args).status, 0);
+  assert.equal(run(recordCli, args).status, 0);
+  const lines = readFileSync(join(root, "dispatch", "events.jsonl"), "utf8").trim().split("\n");
+  assert.equal(lines.length, 1);
+  const changed = run(recordCli, args.slice(0, -1).concat(["2026-01-15T03:04:06.000Z"]));
+  assert.equal(changed.status, 2);
+  assert.match(changed.stderr, /already exists/);
+  assert.equal(readFileSync(join(root, "dispatch", "events.jsonl"), "utf8").trim().split("\n").length, 1);
+
+  const reserved = run(recordCli, ["result", "--state", root, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--receipt", "con"]);
+  assert.equal(reserved.status, 2);
+  assert.match(reserved.stderr, /invalid receipt/);
+  const shortHead = run(recordCli, ["receipt", "--state", root, "--file", "-"], { input: JSON.stringify({ version: 1, scope: "pr", verdict: "FAIL", head: "abc" }) });
+  assert.equal(shortHead.status, 2);
+  assert.match(shortHead.stderr, /full commit id/);
+  const pending = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "pending-only"], { input: JSON.stringify({ version: 1, scope: "pr", verdict: "PENDING", provider: "claude" }) });
+  assert.equal(pending.status, 0, pending.stderr);
+  const barePass = run(recordCli, ["receipt", "--state", root, "--file", "-"], { input: JSON.stringify({ version: 1, scope: "pr", verdict: "PASS" }) });
+  assert.equal(barePass.status, 2);
+
+  const real = state();
+  const linkParent = state();
+  t.after(() => { rmSync(real, { recursive: true, force: true }); rmSync(linkParent, { recursive: true, force: true }); });
+  const link = join(linkParent, "state");
+  symlinkSync(real, link);
+  assert.equal(run(recordCli, ["dispatch", "--state", link, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--task", "linked", "--at", "2026-01-15T03:04:05.000Z"]).status, 0);
+  const linked = run(boardCli, ["--state", link]);
+  assert.equal(linked.status, 0, linked.stderr);
+  assert.match(linked.stdout, /task: linked/);
+  assert.equal(existsSync(join(real, "dispatch", "events.jsonl")), true);
+
+  const outside = join(linkParent, "outside.jsonl");
+  writeFileSync(outside, "keep\n");
+  rmSync(join(root, "dispatch", "events.jsonl"));
+  symlinkSync(outside, join(root, "dispatch", "events.jsonl"));
+  const followed = run(recordCli, ["dispatch", "--state", root, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--task", "other", "--at", "2026-01-15T08:00:00.000Z"]);
+  assert.equal(followed.status, 2);
+  assert.match(followed.stderr, /symlink/);
+  assert.equal(readFileSync(outside, "utf8"), "keep\n");
+
+  const first = JSON.stringify({ version: 1, type: "dispatch", at: "2026-01-15T03:04:05.000Z", host: "lab", pane: "sess:0.1", coordinator: "coord", target: "reviewer", join: { task: "kept" } });
+  const later = JSON.stringify({ version: 1, type: "dispatch", at: "2026-01-15T09:00:00.000Z", host: "lab", pane: "sess:0.1", coordinator: "coord", target: "reviewer", join: { task: "hidden" } });
+  const bulky = state();
+  t.after(() => rmSync(bulky, { recursive: true, force: true }));
+  mkdirSync(join(bulky, "dispatch"), { recursive: true });
+  writeFileSync(join(bulky, "dispatch", "events.jsonl"), first + "\n" + " ".repeat(MAX_EVENT_LOG) + later + "\n");
+  const partial = run(boardCli, ["--state", bulky]);
+  assert.equal(partial.status, 0, partial.stderr);
+  assert.match(partial.stdout, /task: kept/);
+  assert.match(partial.stdout, /事件日志超过读取上限，其余未读取/);
+  assert.doesNotMatch(partial.stdout, /task: hidden/);
+
+  if (process.getuid?.() !== 0) {
+    const locked = state();
+    t.after(() => { chmodSync(locked, 0o700); rmSync(locked, { recursive: true, force: true }); });
+    chmodSync(locked, 0);
+    const denied = run(boardCli, ["--state", locked]);
+    assert.equal(denied.status, 2);
+    assert.match(denied.stderr, /cannot read state/);
+    assert.doesNotMatch(denied.stdout, /没有可显示的已写入记录/);
+  }
 });
 
 test("existing verifier commands stay free of the dispatch store", () => {

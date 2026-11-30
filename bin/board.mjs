@@ -45,7 +45,7 @@ try {
     const dest = htmlDestination(flags.html);
     const guarded = guardDirectories([storeRoot(), exampleRoot, flags.state, view === "state" ? loaded.root : null]);
     if (guarded.some(dir => isInside(dir, dest))) throw new Error("refusing to write HTML into a state or fixture directory");
-    writeFileSync(dest, renderHtml(model));
+    writeFileSync(dest, renderHtml(model), { mode: 0o600 });
   }
   process.stdout.write(renderText(model));
 } catch (error) {

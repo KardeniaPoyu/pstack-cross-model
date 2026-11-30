@@ -6,13 +6,13 @@ import {
 } from "../lib/dispatch.mjs";
 
 const usage = [
-  "pstack-record dispatch|result --host HOST --pane PANE --coordinator ID --target ID (--task ID | --commit SHA | --receipt ID) [--at UTC] [--note TEXT] [--state DIR]",
+  "pstack-record dispatch|result --host HOST --pane PANE --coordinator ID --target ID (--task ID | --commit SHA | --receipt ID) [--id ID] [--at UTC] [--note TEXT] [--state DIR]",
   "pstack-record result also accepts --claim PASS|FAIL|PENDING|RECEIVED",
   "pstack-record receipt --file PATH [--id ID] [--task ID] [--commit SHA] [--state DIR]",
   "PATH may be - to read a receipt from stdin. Commit ids are full 40 or 64 hex characters.",
 ].join("\n");
 
-const eventFlags = ["host", "pane", "coordinator", "target", "task", "commit", "receipt", "at", "note", "state"];
+const eventFlags = ["host", "pane", "coordinator", "target", "task", "commit", "receipt", "id", "at", "note", "state"];
 const [command, ...rest] = process.argv.slice(2);
 if (command === "--help") {
   console.log(usage);
@@ -58,6 +58,7 @@ try {
       receipt: flags.receipt,
       claim: flags.claim,
       note: flags.note,
+      id: flags.id,
     });
     const written = appendEvent(root, event);
     console.log(JSON.stringify({ wrote: "event", type: written.event.type, at: written.event.at, path: written.path }));
