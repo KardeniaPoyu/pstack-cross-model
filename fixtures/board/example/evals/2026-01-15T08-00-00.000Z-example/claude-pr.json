@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "scope": "pr",
+  "verdict": "FAIL",
+  "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "stdout": "UNIQUE_PROBE_TAIL"
+}

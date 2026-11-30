@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "example-advise",
+  "kind": "advise",
+  "storedAt": "2026-01-15T06:08:00.000Z",
+  "example": true,
+  "join": {
+    "task": "example-plan"
+  },
+  "body": {
+    "kind": "ux",
+    "provider": "gemini",
+    "requestedModel": "default",
+    "status": "RECEIVED",
+    "models": ["gemini-fixture"],
+    "advice": "Example advice only."
+  }
+}

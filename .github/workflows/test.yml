@@ -30,6 +30,8 @@ jobs:
           bash install-local.sh
           "$HOME/.local/bin/pstack-verify" --help
           "$HOME/.local/bin/pstack-advise" --help
+          "$HOME/.local/bin/pstack-record" --help
+          "$HOME/.local/bin/pstack-board" --help
           test "$HOME/.agents/playbooks/cross-model-planning.md" -ef .agents/playbooks/cross-model-planning.md
           test "$HOME/.agents/playbooks/cross-model-shipping.md" -ef .agents/playbooks/cross-model-shipping.md
           systemd-analyze calendar daily

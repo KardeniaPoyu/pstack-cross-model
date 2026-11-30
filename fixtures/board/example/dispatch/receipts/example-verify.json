@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "example-verify",
+  "kind": "verify",
+  "storedAt": "2026-01-15T04:06:00.000Z",
+  "example": true,
+  "join": {
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "task": "example-pricing"
+  },
+  "body": {
+    "version": 1,
+    "scope": "pr",
+    "verdict": "FAIL",
+    "head": "0123456789abcdef0123456789abcdef01234567",
+    "base": "fedcba9876543210fedcba9876543210fedcba98",
+    "provider": "claude",
+    "finishedAt": "2026-01-15T04:05:59.000Z",
+    "models": ["claude-fixture"],
+    "observed": "UNIQUE_VERIFY_OBSERVED"
+  }
+}
