@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, utimesSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { canonicalTime } from "../lib/dispatch.mjs";
+import { canonicalTime, MAX_RECEIPT_BYTES } from "../lib/dispatch.mjs";
 
 const recordCli = fileURLToPath(new URL("../bin/record.mjs", import.meta.url));
 const boardCli = fileURLToPath(new URL("../bin/board.mjs", import.meta.url));
@@ -72,6 +72,14 @@ test("secret material is refused and never written or echoed", t => {
   assert.equal(key.status, 2);
   const tuic = run(recordCli, ["result", "--state", root, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--task", "pricing", "--note", "tuic://user:secret@203.0.113.10:443"]);
   assert.equal(tuic.status, 2);
+  const assigned = "token=0123456789abcdef";
+  const tokenNote = run(recordCli, ["dispatch", "--state", root, "--host", "lab", "--pane", "sess:0.1", "--coordinator", "coord", "--target", "reviewer", "--task", "pricing", "--note", assigned]);
+  assert.equal(tokenNote.status, 2);
+  assert.match(tokenNote.stderr, /refusing secret material/);
+  assert.equal(tokenNote.stderr.includes("0123456789abcdef"), false);
+  const quoted = run(recordCli, ["receipt", "--state", root, "--file", "-"], { input: JSON.stringify({ version: 1, scope: "pr", verdict: "PENDING", password: "0123456789abcdef" }) });
+  assert.equal(quoted.status, 2);
+  assert.equal(quoted.stderr.includes("0123456789abcdef"), false);
   assert.equal(existsSync(join(root, "dispatch")), false);
 });
 
@@ -228,6 +236,68 @@ test("a poisoned log is not copied onto the board", t => {
   assert.equal(shown.status, 0, shown.stderr);
   assert.match(shown.stdout, /记录含疑似机密，已拒绝显示/);
   assert.equal(shown.stdout.includes(token), false);
+});
+
+test("a receipt whose stored form exceeds the read limit is refused", t => {
+  const root = state();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  let chosen = null;
+  let low = 0;
+  let high = MAX_RECEIPT_BYTES;
+  while (low <= high) {
+    const n = Math.floor((low + high) / 2);
+    const body = { version: 1, scope: "pr", verdict: "FAIL", head: commit, provider: "claude", observed: "x".repeat(n) };
+    const compact = Buffer.byteLength(JSON.stringify(body));
+    const stored = Buffer.byteLength(JSON.stringify({
+      version: 1, id: "sized-receipt", kind: "verify", storedAt: "2026-01-15T00:00:00.000Z", join: { commit }, body,
+    }, null, 2) + "\n");
+    if (compact <= MAX_RECEIPT_BYTES && stored > MAX_RECEIPT_BYTES) { chosen = body; break; }
+    if (stored <= MAX_RECEIPT_BYTES) low = n + 1;
+    else high = n - 1;
+  }
+  assert.ok(chosen);
+  const recorded = run(recordCli, ["receipt", "--state", root, "--file", "-", "--id", "sized-receipt"], { input: JSON.stringify(chosen) });
+  assert.equal(recorded.status, 2, recorded.stderr);
+  assert.match(recorded.stderr, /too large/);
+  assert.equal(existsSync(join(root, "dispatch", "receipts", "sized-receipt.json")), false);
+});
+
+test("a contradicted receipt is not bound, and html output will not follow a symlink", t => {
+  const root = state();
+  const outside = state();
+  t.after(() => { rmSync(root, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); });
+  const headA = "a".repeat(40);
+  const headB = "b".repeat(40);
+  mkdirSync(join(root, "dispatch", "receipts"), { recursive: true });
+  writeFileSync(join(root, "dispatch", "receipts", "contradicted.json"), JSON.stringify({
+    version: 1, id: "contradicted", kind: "verify", storedAt: "2026-01-15T04:06:00.000Z",
+    join: { commit: headA },
+    body: { version: 1, scope: "pr", verdict: "PASS", head: headB, provider: "claude" },
+  }));
+  const log = join(root, "dispatch", "events.jsonl");
+  writeFileSync(log, JSON.stringify({
+    version: 1, type: "result", at: "2026-01-15T04:05:06.000Z", host: "lab", pane: "sess:0.1",
+    coordinator: "coord", target: "reviewer", join: { commit: headA, receipt: "contradicted" }, claim: "PASS",
+  }) + "\n");
+  const shown = run(boardCli, ["--state", root]);
+  assert.equal(shown.status, 0, shown.stderr);
+  const [events, receipts] = shown.stdout.split("## 已保存回执");
+  assert.match(events, /回执: 未取得/);
+  assert.doesNotMatch(events, /已核实/);
+  assert.match(receipts, /关联字段与回执正文不一致/);
+  assert.match(receipts, new RegExp("head: " + headB));
+  const before = readFileSync(log);
+  symlinkSync(log, join(outside, "board.html"));
+  const viaFile = run(boardCli, ["--state", root, "--html", join(outside, "board.html")]);
+  assert.equal(viaFile.status, 2);
+  assert.match(viaFile.stderr, /symlink/);
+  assert.deepEqual(readFileSync(log), before);
+  symlinkSync(join(root, "dispatch"), join(outside, "linked"));
+  const viaDir = run(boardCli, ["--state", root, "--html", join(outside, "linked", "board.html")]);
+  assert.equal(viaDir.status, 2);
+  assert.match(viaDir.stderr, /symlink/);
+  assert.equal(existsSync(join(root, "dispatch", "board.html")), false);
+  assert.deepEqual(readFileSync(log), before);
 });
 
 test("existing verifier commands stay free of the dispatch store", () => {

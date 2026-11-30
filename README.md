@@ -71,7 +71,7 @@ pstack-board --empty
 
 一条事件包含 `version`（固定为 1）、`type`（`dispatch` 或 `result`）、`at`、`host`、`pane`、`coordinator`、`target`，以及 `join` 中的 `task`、`commit`、`receipt` 至少一项。`result` 可以另带 `claim`，取值为 `PASS`、`FAIL`、`PENDING` 或 `RECEIVED`。`note` 是可选短注。`pane` 只是操作者写下的标识，不是窗格是否还开着。
 
-看板不连接 Pebrel、SSH 或远程 tmux，不需要常驻进程，也不注册 systemd。`--html` 额外写出单个静态文件，终端上仍打印同一份看板；打开 HTML 时不请求网络。`--example` 使用仓库里标明示例的夹具，不读本机状态。`--empty` 展示空存储，每一项都是「未取得」，避免把空白看成无人值守。Codex 仍只是实现者家族的别名，不是验收 CLI。看板不会把 Codex、agy 或某个窗格显示成在线对端。探针输出和任务正文留在回执文件里，看板不展开。
+看板不连接 Pebrel、SSH 或远程 tmux，不需要常驻进程，也不注册 systemd。`--html` 额外写出单个静态文件，终端上仍打印同一份看板；打开 HTML 时不请求网络。输出路径上的符号链接会被拒绝，避免覆盖状态目录里的记录。包装字段和回执正文不一致时，该回执不参与绑定。`--example` 使用仓库里标明示例的夹具，不读本机状态。`--empty` 展示空存储，每一项都是「未取得」，避免把空白看成无人值守。Codex 仍只是实现者家族的别名，不是验收 CLI。看板不会把 Codex、agy 或某个窗格显示成在线对端。探针输出和任务正文留在回执文件里，看板不展开。
 
 这些命令是 Node 脚本。Linux 上由安装器链到 `~/.local/bin`。在 Windows 上于本仓库执行 `node bin/record.mjs` 和 `node bin/board.mjs` 即可。
 

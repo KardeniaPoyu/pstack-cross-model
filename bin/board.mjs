@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { present, renderHtml, renderText } from "../lib/board.mjs";
-import { isInside, loadState, parseFlags, storeRoot } from "../lib/dispatch.mjs";
+import { guardDirectories, htmlDestination, isInside, loadState, parseFlags, storeRoot } from "../lib/dispatch.mjs";
 
 const usage = [
   "pstack-board [--state DIR] [--html FILE]",
@@ -42,10 +42,8 @@ try {
   }
   const model = present(loaded, view);
   if (flags.html) {
-    const dest = resolve(flags.html);
-    const guarded = [storeRoot(), exampleRoot];
-    if (flags.state) guarded.push(resolve(flags.state));
-    if (view === "state" && loaded.root) guarded.push(loaded.root);
+    const dest = htmlDestination(flags.html);
+    const guarded = guardDirectories([storeRoot(), exampleRoot, flags.state, view === "state" ? loaded.root : null]);
     if (guarded.some(dir => isInside(dir, dest))) throw new Error("refusing to write HTML into a state or fixture directory");
     writeFileSync(dest, renderHtml(model));
   }
