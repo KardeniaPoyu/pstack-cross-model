@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "example-verify",
+  "kind": "verify",
+  "storedAt": "2026-01-15T04:06:00.000Z",
+  "example": true,
+  "join": {
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "task": "example-pricing"
+  },
+  "body": {
+    "version": 1,
+    "scope": "pr",
+    "authors": "openai",
+    "provider": "claude",
+    "requestedModel": "claude-fixture",
+    "family": "anthropic",
+    "verdict": "FAIL",
+    "task": "example pricing boundary",
+    "base": "fedcba9876543210fedcba9876543210fedcba98",
+    "head": "0123456789abcdef0123456789abcdef01234567",
+    "tree": "fedcba9876543210fedcba9876543210fedcba98",
+    "check": {
+      "argv": ["node", "quote.mjs"],
+      "base": { "status": 1, "output": "100" },
+      "head": { "status": 1, "output": "300" }
+    },
+    "models": ["claude-fixture"],
+    "report": {
+      "verdict": "FAIL",
+      "expected": "270",
+      "observed": "UNIQUE_VERIFY_OBSERVED",
+      "coverage": "boundary",
+      "probes": [{ "id": "probe-1" }]
+    },
+    "probes": [{ "id": "probe-1", "argv": ["node", "quote.mjs"], "status": 1, "stdout": "300", "stderr": "" }],
+    "finishedAt": "2026-01-15T04:05:59.000Z"
+  }
+}

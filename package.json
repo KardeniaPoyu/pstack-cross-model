@@ -6,7 +6,9 @@
   "bin": {
     "pstack-verify": "./bin/verify.mjs",
     "pstack-eval": "./bin/eval.mjs",
-    "pstack-advise": "./bin/advise.mjs"
+    "pstack-advise": "./bin/advise.mjs",
+    "pstack-record": "./bin/record.mjs",
+    "pstack-board": "./bin/board.mjs"
   },
   "engines": {
     "node": ">=20"

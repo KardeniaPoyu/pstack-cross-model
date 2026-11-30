@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "scope": "pr",
+  "authors": "openai",
+  "provider": "claude",
+  "requestedModel": "claude-fixture",
+  "family": "anthropic",
+  "verdict": "FAIL",
+  "task": "Drive node quote.mjs",
+  "base": "fedcba9876543210fedcba9876543210fedcba98",
+  "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "tree": "fedcba9876543210fedcba9876543210fedcba98",
+  "check": {
+    "argv": ["node", "quote.mjs"],
+    "base": { "status": 1, "output": "100" },
+    "head": { "status": 1, "output": "300" }
+  },
+  "models": ["claude-fixture"],
+  "report": {
+    "verdict": "PASS",
+    "expected": "270",
+    "observed": "300",
+    "coverage": "boundary",
+    "probes": [{ "id": "probe-1" }]
+  },
+  "probes": [{ "id": "probe-1", "argv": ["node", "quote.mjs"], "status": 1, "stdout": "UNIQUE_PROBE_TAIL", "stderr": "" }],
+  "finishedAt": "2026-01-15T08:00:30.000Z"
+}

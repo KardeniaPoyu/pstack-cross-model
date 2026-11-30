@@ -1,0 +1,28 @@
+{
+  "mode": "fixture",
+  "example": true,
+  "startedAt": "2026-01-15T08:00:00.000Z",
+  "finishedAt": "2026-01-15T08:01:00.000Z",
+  "providers": ["claude"],
+  "counts": { "correct": 0, "falsePass": 0, "falseFail": 1, "pending": 1 },
+  "results": [
+    {
+      "provider": "claude",
+      "scope": "pr",
+      "expected": "PASS",
+      "actual": "FAIL",
+      "models": ["claude-fixture"],
+      "outcome": "falseFail",
+      "receipt": "claude-pr.json"
+    },
+    {
+      "provider": "gemini",
+      "scope": "integration",
+      "expected": "FAIL",
+      "actual": "PENDING",
+      "models": [],
+      "outcome": "pending",
+      "receipt": "missing-case.json"
+    }
+  ]
+}
